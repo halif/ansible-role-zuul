@@ -1,0 +1,86 @@
+---
+- name: Verify Zuul role
+  hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    zuul_test_components:
+      - scheduler
+      - executor
+      - web
+      - merger
+      - fingergw
+      - launcher
+  tasks:
+    - name: Inspect Zuul service account
+      ansible.builtin.getent:
+        database: passwd
+        key: zuul
+
+    - name: Inspect Zuul configuration
+      ansible.builtin.stat:
+        path: /etc/zuul/zuul.conf
+      register: _zuul_config_stat
+
+    - name: Assert configuration ownership and permissions
+      ansible.builtin.assert:
+        that:
+          - _zuul_config_stat.stat.exists
+          - _zuul_config_stat.stat.pw_name == 'root'
+          - _zuul_config_stat.stat.gr_name == 'zuul'
+          - _zuul_config_stat.stat.mode == '0640'
+
+    - name: Read generated Zuul configuration
+      ansible.builtin.slurp:
+        src: /etc/zuul/zuul.conf
+      register: _zuul_config_file
+
+    - name: Assert generated configuration includes all required sections
+      ansible.builtin.assert:
+        that:
+          - "'[zookeeper]' in (_zuul_config_file.content | b64decode)"
+          - "'[database]' in (_zuul_config_file.content | b64decode)"
+          - "'[keystore]' in (_zuul_config_file.content | b64decode)"
+          - "'[web]' in (_zuul_config_file.content | b64decode)"
+          - "'[scheduler]' in (_zuul_config_file.content | b64decode)"
+          - "'[executor]' in (_zuul_config_file.content | b64decode)"
+          - "'[merger]' in (_zuul_config_file.content | b64decode)"
+          - "'[fingergw]' in (_zuul_config_file.content | b64decode)"
+          - "'[launcher]' in (_zuul_config_file.content | b64decode)"
+          - "'[connection gerrit]' in (_zuul_config_file.content | b64decode)"
+          - "'manage_ansible = false' in (_zuul_config_file.content | b64decode)"
+
+    - name: Inspect generated systemd units
+      ansible.builtin.stat:
+        path: "/etc/systemd/system/zuul-{{ item }}.service"
+      loop: "{{ zuul_test_components }}"
+      register: _zuul_unit_stats
+
+    - name: Assert all selected component units are installed
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.pw_name == 'root'
+          - item.stat.gr_name == 'root'
+          - item.stat.mode == '0644'
+      loop: "{{ _zuul_unit_stats.results }}"
+      loop_control:
+        label: "zuul-{{ item.item }}.service"
+
+    - name: Inspect ZooKeeper TLS files
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /etc/zuul/tls/zookeeper-client.crt
+        - /etc/zuul/tls/zookeeper-client.key
+        - /etc/zuul/tls/zookeeper-ca.crt
+      register: _zuul_tls_stats
+
+    - name: Assert ZooKeeper TLS files have restrictive permissions
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.pw_name == 'root'
+          - item.stat.gr_name == 'zuul'
+          - item.stat.mode == '0640'
+      loop: "{{ _zuul_tls_stats.results }}"

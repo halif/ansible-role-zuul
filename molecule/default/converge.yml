@@ -1,0 +1,46 @@
+---
+- name: Converge
+  hosts: all
+  become: true
+  gather_facts: true
+  vars:
+    zuul_components:
+      - scheduler
+      - executor
+      - web
+      - merger
+      - fingergw
+      - launcher
+
+    zuul_zookeeper_hosts:
+      - "zk01.example.test:2281"
+    zuul_database_uri: "postgresql://zuul:molecule-only@127.0.0.1/zuul"
+    zuul_keystore_password: "molecule-only-test-password"
+    zuul_web_root: "https://zuul.example.test/"
+
+    zuul_manage_services: false
+    zuul_manage_ansible: false
+
+    zuul_component_options:
+      scheduler: {}
+      executor: {}
+      web:
+        listen_address: "127.0.0.1"
+        port: 9000
+      merger: {}
+      fingergw:
+        listen_address: "127.0.0.1"
+        port: 79
+      launcher: {}
+
+    zuul_extra_config:
+      connection gerrit:
+        driver: gerrit
+        server: review.example.test
+        user: zuul
+        sshkey: /etc/zuul/test-only-key
+
+  tasks:
+    - name: Include Zuul role
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../.."
