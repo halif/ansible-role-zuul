@@ -1,9 +1,10 @@
 ---
 galaxy_info:
+  role_name: zuul
   author: halif
   namespace: halif
-  role_name: zuul
   description: Install and configure Zuul CI components
+  license: MIT
   min_ansible_version: "2.15"
   platforms:
     - name: Debian
