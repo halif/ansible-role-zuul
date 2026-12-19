@@ -20,21 +20,18 @@ platforms:
 
 provisioner:
   name: ansible
-  playbooks:
-    prepare: prepare.yml
-    converge: converge.yml
-    verify: verify.yml
+
   config_options:
     defaults:
       host_key_checking: false
       interpreter_python: auto_silent
-      remote_tmp: /root/.ansible/tmp
+
   inventory:
     host_vars:
       zuul-${MOLECULE_DISTRO:-debian12}:
         ansible_python_interpreter: /usr/bin/python3
         ansible_user: root
-        ansible_remote_tmp: /root/.ansible/tmp
+        ansible_remote_tmp: /tmp
 
 verifier:
   name: ansible
