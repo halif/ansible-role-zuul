@@ -1,0 +1,31 @@
+---
+- name: Prepare Molecule test host
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Create ZooKeeper TLS directory
+      ansible.builtin.file:
+        path: /etc/zuul/tls
+        state: directory
+        owner: root
+        group: root
+        mode: "0750"
+
+    # The role verifies that TLS files exist and applies safe permissions.
+    # Services are not started in this scenario, so these fixtures are not
+    # used to establish a real ZooKeeper connection.
+    - name: Create test-only ZooKeeper TLS fixtures
+      ansible.builtin.copy:
+        dest: "{{ item.path }}"
+        content: "{{ item.content }}\n"
+        owner: root
+        group: root
+        mode: "0600"
+      loop:
+        - path: /etc/zuul/tls/zookeeper-client.crt
+          content: "MOLECULE TEST FIXTURE - NOT A VALID CERTIFICATE"
+        - path: /etc/zuul/tls/zookeeper-client.key
+          content: "MOLECULE TEST FIXTURE - NOT A VALID PRIVATE KEY"
+        - path: /etc/zuul/tls/zookeeper-ca.crt
+          content: "MOLECULE TEST FIXTURE - NOT A VALID CA CERTIFICATE"
