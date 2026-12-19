@@ -2,35 +2,38 @@
 # Zuul release. Keep this pinned for repeatable deployments.
 zuul_version: "15.1.0"
 
-# Components to install on this host.
-# Supported values: scheduler, executor, web, merger, fingergw.
-# Use host_vars/group_vars to define different component sets per host.
+# Components to run on this host.
+# Supported values: scheduler, executor, web, merger, fingergw, launcher.
+# New installations should use Zuul Launcher instead of Nodepool.
 zuul_components:
   - scheduler
   - executor
   - web
+  - launcher
 
 # Service account and filesystem layout.
 zuul_user: zuul
 zuul_group: zuul
 zuul_home: /var/lib/zuul
-zuul_state_dir: "{{ zuul_home }}"
+zuul_state_dir: /var/lib/zuul
 zuul_log_dir: /var/log/zuul
+zuul_run_dir: /run/zuul
 zuul_config_dir: /etc/zuul
-zuul_config_file: "{{ zuul_config_dir }}/zuul.conf"
+zuul_config_file: /etc/zuul/zuul.conf
+zuul_tls_dir: /etc/zuul/tls
 zuul_install_root: /opt/zuul
-zuul_venv: "{{ zuul_install_root }}/venv"
-zuul_ansible_root: "{{ zuul_install_root }}/ansible"
+zuul_venv: /opt/zuul/venv
+zuul_ansible_root: /opt/zuul/ansible
 
-# Zuul 15 requires Python 3.11 or newer. Debian 12 ships Python 3.11 and
-# Ubuntu 24.04 ships Python 3.12. Rocky Linux 9 uses the Python 3.11 package.
+# Zuul 15 requires Python 3.11 or newer.
 zuul_python_executable: >-
   {{ '/usr/bin/python3.11' if ansible_facts['os_family'] == 'RedHat'
      else '/usr/bin/python3' }}
 
-# System packages required to create the Zuul virtual environment and build
-# Python dependencies when wheels are not available.
+# System packages required to create the Zuul virtual environment and run it.
+# bubblewrap is required by the executor to isolate job playbooks.
 zuul_debian_packages:
+  - bubblewrap
   - ca-certificates
   - git
   - build-essential
@@ -42,12 +45,14 @@ zuul_debian_packages:
   - libyaml-dev
 
 zuul_redhat_packages:
+  - bubblewrap
   - ca-certificates
   - git
   - gcc
   - gcc-c++
   - make
   - python3.11
+  - python3.11-pip
   - python3.11-devel
   - libffi-devel
   - openssl-devel
@@ -56,20 +61,59 @@ zuul_redhat_packages:
 # Additional Python packages installed into Zuul's virtual environment.
 zuul_extra_pip_packages: []
 
-# External service configuration. Values containing credentials should be
-# supplied through Ansible Vault, not committed to inventory.
+# ZooKeeper connection. TLS is mandatory for Zuul.
+# The *_src variables refer to files on the Ansible controller. When left
+# empty, the role expects the files to exist at the destination paths already.
 zuul_zookeeper_hosts: []
-zuul_zookeeper_tls_cert: ""
-zuul_zookeeper_tls_key: ""
-zuul_zookeeper_tls_ca: ""
+zuul_zookeeper_tls_cert: /etc/zuul/tls/zookeeper-client.crt
+zuul_zookeeper_tls_key: /etc/zuul/tls/zookeeper-client.key
+zuul_zookeeper_tls_ca: /etc/zuul/tls/zookeeper-ca.crt
+zuul_zookeeper_tls_cert_src: ""
+zuul_zookeeper_tls_key_src: ""
+zuul_zookeeper_tls_ca_src: ""
+
+# SQLAlchemy connection URI. Use Ansible Vault for credentials.
 zuul_database_uri: ""
+
+# Encryption password for private data stored in ZooKeeper. Use Ansible Vault.
 zuul_keystore_password: ""
+
+# Required by scheduler and web components.
 zuul_web_root: ""
 
+# Default component-specific options. These may be extended or overridden
+# from inventory. Additional sections (for example connection definitions)
+# can be supplied through zuul_extra_config.
+zuul_component_options:
+  scheduler: {}
+  executor: {}
+  web:
+    listen_address: "127.0.0.1"
+    port: 9000
+  merger: {}
+  fingergw:
+    listen_address: "0.0.0.0"
+    port: 79
+  launcher: {}
+
+# Extra INI sections for Zuul connections, authentication, and other features.
+# Example:
+# zuul_extra_config:
+#   'connection github':
+#     driver: github
+#     app_id: 12345
+#     app_key: /etc/zuul/github.pem
+zuul_extra_config: {}
+
 # Install Zuul's supported Ansible runtimes on hosts running an executor.
-# This is the recommended alternative to allowing the executor to install
-# Ansible versions during service startup.
+# The executor's manage_ansible option remains false; this role installs the
+# runtimes before systemd starts the service.
 zuul_manage_ansible: true
 
 # Package installation can be disabled when the host is prepared externally.
 zuul_install_system_packages: true
+
+# systemd behavior.
+zuul_service_restart_sec: 5
+zuul_service_stop_timeout: 1800
+zuul_service_limit_nofile: 65536
