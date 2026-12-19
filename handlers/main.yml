@@ -2,9 +2,11 @@
 - name: Reload systemd
   ansible.builtin.systemd_service:
     daemon_reload: true
+  when: zuul_manage_services | default(true) | bool
 
 - name: Restart Zuul services
   ansible.builtin.systemd_service:
     name: "zuul-{{ item }}.service"
     state: restarted
   loop: "{{ zuul_components }}"
+  when: zuul_manage_services | default(true) | bool

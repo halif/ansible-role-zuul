@@ -33,7 +33,9 @@
     enabled: false
     state: stopped
   loop: "{{ _zuul_unselected_unit_stats.results }}"
-  when: item.stat.exists
+  when:
+    - item.stat.exists
+    - zuul_manage_services | bool
 
 - name: Remove systemd units for unselected Zuul components
   ansible.builtin.file:
