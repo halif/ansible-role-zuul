@@ -1,0 +1,17 @@
+---
+galaxy_info:
+  role_name: zuul
+  description: Install and configure Zuul CI components
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions:
+        - bookworm
+    - name: Ubuntu
+      versions:
+        - noble
+    - name: EL
+      versions:
+        - "9"
+
+dependencies: []

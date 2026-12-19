@@ -1,0 +1,85 @@
+---
+- name: Create ZooKeeper TLS directory
+  ansible.builtin.file:
+    path: "{{ zuul_tls_dir }}"
+    state: directory
+    owner: root
+    group: "{{ zuul_group }}"
+    mode: "0750"
+  when: zuul_zookeeper_hosts | length > 0
+
+- name: Install ZooKeeper client TLS certificate
+  ansible.builtin.copy:
+    src: "{{ zuul_zookeeper_tls_cert_src }}"
+    dest: "{{ zuul_zookeeper_tls_cert }}"
+    owner: root
+    group: "{{ zuul_group }}"
+    mode: "0640"
+  when: zuul_zookeeper_tls_cert_src | length > 0
+  no_log: true
+
+- name: Install ZooKeeper client TLS private key
+  ansible.builtin.copy:
+    src: "{{ zuul_zookeeper_tls_key_src }}"
+    dest: "{{ zuul_zookeeper_tls_key }}"
+    owner: root
+    group: "{{ zuul_group }}"
+    mode: "0640"
+  when: zuul_zookeeper_tls_key_src | length > 0
+  no_log: true
+
+- name: Install ZooKeeper CA certificate
+  ansible.builtin.copy:
+    src: "{{ zuul_zookeeper_tls_ca_src }}"
+    dest: "{{ zuul_zookeeper_tls_ca }}"
+    owner: root
+    group: "{{ zuul_group }}"
+    mode: "0640"
+  when: zuul_zookeeper_tls_ca_src | length > 0
+  no_log: true
+
+- name: Check ZooKeeper TLS files
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ zuul_zookeeper_tls_cert }}"
+    - "{{ zuul_zookeeper_tls_key }}"
+    - "{{ zuul_zookeeper_tls_ca }}"
+  register: _zuul_tls_file_stats
+  when: zuul_zookeeper_hosts | length > 0
+
+- name: Ensure ZooKeeper TLS files exist
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+      - item.stat.isreg
+    fail_msg: >-
+      A required ZooKeeper TLS file is missing. Provide the corresponding
+      *_src variable or provision the file on the target host.
+  loop: "{{ _zuul_tls_file_stats.results | default([]) }}"
+  when: zuul_zookeeper_hosts | length > 0
+  no_log: true
+
+- name: Enforce ZooKeeper TLS file ownership and permissions
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: file
+    owner: root
+    group: "{{ zuul_group }}"
+    mode: "0640"
+  loop:
+    - "{{ zuul_zookeeper_tls_cert }}"
+    - "{{ zuul_zookeeper_tls_key }}"
+    - "{{ zuul_zookeeper_tls_ca }}"
+  when: zuul_zookeeper_hosts | length > 0
+
+- name: Render Zuul configuration
+  ansible.builtin.template:
+    src: zuul.conf.j2
+    dest: "{{ zuul_config_file }}"
+    owner: root
+    group: "{{ zuul_group }}"
+    mode: "0640"
+  notify: Restart Zuul services
+  no_log: true
+  diff: false

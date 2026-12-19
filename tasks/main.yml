@@ -24,17 +24,49 @@
   ansible.builtin.assert:
     that:
       - zuul_components | length > 0
+      - zuul_components | unique | list | length == zuul_components | length
       - >-
         zuul_components
-        | difference(['scheduler', 'executor', 'web', 'merger', 'fingergw'])
+        | difference(['scheduler', 'executor', 'web', 'merger', 'fingergw', 'launcher'])
         | length == 0
     fail_msg: >-
-      zuul_components must contain one or more of: scheduler, executor, web,
-      merger, fingergw.
+      zuul_components must contain unique values from: scheduler, executor,
+      web, merger, fingergw, launcher.
+
+- name: Validate extra Zuul configuration structure
+  ansible.builtin.assert:
+    that:
+      - zuul_extra_config is mapping
+      - zuul_component_options is mapping
+      - >-
+        zuul_component_options.values()
+        | select('mapping')
+        | list
+        | length == zuul_component_options | length
+      - >-
+        (zuul_component_options.keys() | list
+         | difference(['scheduler', 'executor', 'web', 'merger', 'fingergw', 'launcher'])
+         | length) == 0
+      - >-
+        (zuul_extra_config.keys() | list
+         | intersect(['zookeeper', 'database', 'keystore', 'web', 'scheduler',
+                      'executor', 'merger', 'fingergw', 'launcher'])
+         | length) == 0
+      - >-
+        zuul_extra_config.values()
+        | select('mapping')
+        | list
+        | length == zuul_extra_config | length
+    fail_msg: >-
+      zuul_extra_config must map custom INI section names (for example
+      'connection github') to option dictionaries. Core Zuul sections are
+      managed by this role and must not be redefined there.
 
 - name: Validate required external service settings
   ansible.builtin.assert:
     that:
+      - zuul_zookeeper_hosts is sequence
+      - zuul_zookeeper_hosts is not string
       - zuul_zookeeper_hosts | length > 0
       - zuul_zookeeper_tls_cert | length > 0
       - zuul_zookeeper_tls_key | length > 0
@@ -49,9 +81,9 @@
         not (('scheduler' in zuul_components) or ('web' in zuul_components))
         or zuul_web_root | length > 0
     fail_msg: >-
-      Configure ZooKeeper hosts and TLS files. The scheduler/web components
-      additionally require zuul_database_uri and zuul_web_root; scheduler,
-      executor and web require zuul_keystore_password.
+      Configure ZooKeeper hosts and TLS paths. Scheduler/web require
+      zuul_database_uri and zuul_web_root. Scheduler, executor and web require
+      zuul_keystore_password. Store credentials in Ansible Vault.
   no_log: true
 
 - name: Update APT package cache
@@ -115,6 +147,7 @@
     - "{{ zuul_home }}"
     - "{{ zuul_state_dir }}"
     - "{{ zuul_log_dir }}"
+    - "{{ zuul_run_dir }}"
 
 - name: Create Zuul configuration directory
   ansible.builtin.file:
@@ -148,13 +181,33 @@
     virtualenv_command: "{{ zuul_python_executable }} -m venv"
     state: present
 
-- name: Install Zuul-supported Ansible versions for executors
+- name: Check installed Zuul Ansible runtimes
+  ansible.builtin.command:
+    argv:
+      - "{{ zuul_venv }}/bin/zuul-manage-ansible"
+      - --validate
+      - -r
+      - "{{ zuul_ansible_root }}"
+  register: _zuul_ansible_validation
+  changed_when: false
+  failed_when: false
+  when:
+    - "'executor' in zuul_components"
+    - zuul_manage_ansible | bool
+
+- name: Install Zuul-supported Ansible runtimes
   ansible.builtin.command:
     argv:
       - "{{ zuul_venv }}/bin/zuul-manage-ansible"
       - -r
       - "{{ zuul_ansible_root }}"
-    creates: "{{ zuul_ansible_root }}"
   when:
     - "'executor' in zuul_components"
     - zuul_manage_ansible | bool
+    - _zuul_ansible_validation.rc != 0
+
+- name: Configure Zuul
+  ansible.builtin.import_tasks: configure.yml
+
+- name: Configure Zuul systemd services
+  ansible.builtin.import_tasks: services.yml

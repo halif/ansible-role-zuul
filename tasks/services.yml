@@ -1,0 +1,65 @@
+---
+- name: Install tmpfiles configuration for Zuul runtime directory
+  ansible.builtin.template:
+    src: zuul-tmpfiles.conf.j2
+    dest: /etc/tmpfiles.d/zuul.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Ensure Zuul runtime directory exists
+  ansible.builtin.command:
+    argv:
+      - systemd-tmpfiles
+      - --create
+      - /etc/tmpfiles.d/zuul.conf
+  changed_when: false
+
+- name: Determine unselected Zuul components
+  ansible.builtin.set_fact:
+    _zuul_unselected_components: "{{ ['scheduler', 'executor', 'web', 'merger', 'fingergw', 'launcher'] | difference(zuul_components) }}"
+
+- name: Check systemd units for unselected Zuul components
+  ansible.builtin.stat:
+    path: "/etc/systemd/system/zuul-{{ item }}.service"
+  loop: "{{ _zuul_unselected_components }}"
+  register: _zuul_unselected_unit_stats
+
+- name: Stop and disable unselected Zuul components
+  ansible.builtin.systemd_service:
+    name: "zuul-{{ item.item }}.service"
+    enabled: false
+    state: stopped
+  loop: "{{ _zuul_unselected_unit_stats.results }}"
+  when: item.stat.exists
+
+- name: Remove systemd units for unselected Zuul components
+  ansible.builtin.file:
+    path: "/etc/systemd/system/zuul-{{ item.item }}.service"
+    state: absent
+  loop: "{{ _zuul_unselected_unit_stats.results }}"
+  when: item.stat.exists
+  notify: Reload systemd
+
+- name: Install systemd units for selected Zuul components
+  ansible.builtin.template:
+    src: zuul-component.service.j2
+    dest: "/etc/systemd/system/zuul-{{ item }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ zuul_components }}"
+  notify:
+    - Reload systemd
+    - Restart Zuul services
+
+- name: Apply systemd unit changes before starting services
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start selected Zuul components
+  ansible.builtin.systemd_service:
+    name: "zuul-{{ item }}.service"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop: "{{ zuul_components }}"
