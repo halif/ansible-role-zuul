@@ -1,9 +1,35 @@
+
 ---
 - name: Prepare Molecule test host
   hosts: all
-  become: true
   gather_facts: false
+  become: false
+
   tasks:
+    # Docker driver executes Ansible inside containers as root.
+    # Use raw because it does not require Ansible remote_tmp.
+    - name: Initialize Ansible temporary directory
+      ansible.builtin.raw: |
+        set -eux
+
+        echo "=== Current user ==="
+        id
+
+        echo "=== Initial /tmp permissions ==="
+        ls -ld /tmp
+
+        mkdir -p /tmp
+        chmod 1777 /tmp
+
+        mkdir -p /tmp/ansible-tmp
+        chmod 0700 /tmp/ansible-tmp
+
+        echo "=== Final /tmp permissions ==="
+        ls -ld /tmp /tmp/ansible-tmp
+
+        test -w /tmp/ansible-tmp
+      changed_when: false
+
     - name: Create ZooKeeper TLS directory
       ansible.builtin.file:
         path: /etc/zuul/tls
