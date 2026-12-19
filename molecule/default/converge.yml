@@ -3,6 +3,7 @@
   hosts: all
   become: true
   gather_facts: true
+
   vars:
     zuul_components:
       - scheduler
@@ -14,11 +15,17 @@
 
     zuul_zookeeper_hosts:
       - "zk01.example.test:2281"
+
     zuul_database_uri: "postgresql://zuul:molecule-only@127.0.0.1/zuul"
+
     zuul_keystore_password: "molecule-only-test-password"
+
     zuul_web_root: "https://zuul.example.test/"
 
+    # Do not start services in Molecule.
     zuul_manage_services: false
+
+    # Ansible runtimes are not required for this configuration test.
     zuul_manage_ansible: false
 
     zuul_component_options:
