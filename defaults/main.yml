@@ -1,0 +1,75 @@
+---
+# Zuul release. Keep this pinned for repeatable deployments.
+zuul_version: "15.1.0"
+
+# Components to install on this host.
+# Supported values: scheduler, executor, web, merger, fingergw.
+# Use host_vars/group_vars to define different component sets per host.
+zuul_components:
+  - scheduler
+  - executor
+  - web
+
+# Service account and filesystem layout.
+zuul_user: zuul
+zuul_group: zuul
+zuul_home: /var/lib/zuul
+zuul_state_dir: "{{ zuul_home }}"
+zuul_log_dir: /var/log/zuul
+zuul_config_dir: /etc/zuul
+zuul_config_file: "{{ zuul_config_dir }}/zuul.conf"
+zuul_install_root: /opt/zuul
+zuul_venv: "{{ zuul_install_root }}/venv"
+zuul_ansible_root: "{{ zuul_install_root }}/ansible"
+
+# Zuul 15 requires Python 3.11 or newer. Debian 12 ships Python 3.11 and
+# Ubuntu 24.04 ships Python 3.12. Rocky Linux 9 uses the Python 3.11 package.
+zuul_python_executable: >-
+  {{ '/usr/bin/python3.11' if ansible_facts['os_family'] == 'RedHat'
+     else '/usr/bin/python3' }}
+
+# System packages required to create the Zuul virtual environment and build
+# Python dependencies when wheels are not available.
+zuul_debian_packages:
+  - ca-certificates
+  - git
+  - build-essential
+  - python3
+  - python3-venv
+  - python3-dev
+  - libffi-dev
+  - libssl-dev
+  - libyaml-dev
+
+zuul_redhat_packages:
+  - ca-certificates
+  - git
+  - gcc
+  - gcc-c++
+  - make
+  - python3.11
+  - python3.11-devel
+  - libffi-devel
+  - openssl-devel
+  - libyaml-devel
+
+# Additional Python packages installed into Zuul's virtual environment.
+zuul_extra_pip_packages: []
+
+# External service configuration. Values containing credentials should be
+# supplied through Ansible Vault, not committed to inventory.
+zuul_zookeeper_hosts: []
+zuul_zookeeper_tls_cert: ""
+zuul_zookeeper_tls_key: ""
+zuul_zookeeper_tls_ca: ""
+zuul_database_uri: ""
+zuul_keystore_password: ""
+zuul_web_root: ""
+
+# Install Zuul's supported Ansible runtimes on hosts running an executor.
+# This is the recommended alternative to allowing the executor to install
+# Ansible versions during service startup.
+zuul_manage_ansible: true
+
+# Package installation can be disabled when the host is prepared externally.
+zuul_install_system_packages: true

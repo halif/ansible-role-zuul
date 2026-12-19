@@ -1,0 +1,160 @@
+---
+- name: Validate supported operating system
+  ansible.builtin.assert:
+    that:
+      - >-
+        (
+          ansible_facts['distribution'] == 'Ubuntu'
+          and ansible_facts['distribution_version'] == '24.04'
+        )
+        or
+        (
+          ansible_facts['distribution'] == 'Debian'
+          and ansible_facts['distribution_major_version'] == '12'
+        )
+        or
+        (
+          ansible_facts['distribution'] == 'Rocky'
+          and ansible_facts['distribution_major_version'] == '9'
+        )
+    fail_msg: >-
+      This role currently supports Ubuntu 24.04, Debian 12 and Rocky Linux 9.
+
+- name: Validate requested Zuul components
+  ansible.builtin.assert:
+    that:
+      - zuul_components | length > 0
+      - >-
+        zuul_components
+        | difference(['scheduler', 'executor', 'web', 'merger', 'fingergw'])
+        | length == 0
+    fail_msg: >-
+      zuul_components must contain one or more of: scheduler, executor, web,
+      merger, fingergw.
+
+- name: Validate required external service settings
+  ansible.builtin.assert:
+    that:
+      - zuul_zookeeper_hosts | length > 0
+      - zuul_zookeeper_tls_cert | length > 0
+      - zuul_zookeeper_tls_key | length > 0
+      - zuul_zookeeper_tls_ca | length > 0
+      - >-
+        not (('scheduler' in zuul_components) or ('web' in zuul_components))
+        or zuul_database_uri | length > 0
+      - >-
+        not (('scheduler' in zuul_components) or ('executor' in zuul_components)
+        or ('web' in zuul_components)) or zuul_keystore_password | length > 0
+      - >-
+        not (('scheduler' in zuul_components) or ('web' in zuul_components))
+        or zuul_web_root | length > 0
+    fail_msg: >-
+      Configure ZooKeeper hosts and TLS files. The scheduler/web components
+      additionally require zuul_database_uri and zuul_web_root; scheduler,
+      executor and web require zuul_keystore_password.
+  no_log: true
+
+- name: Update APT package cache
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+  when:
+    - zuul_install_system_packages | bool
+    - ansible_facts['os_family'] == 'Debian'
+
+- name: Install Zuul system dependencies
+  ansible.builtin.package:
+    name: >-
+      {{ zuul_debian_packages if ansible_facts['os_family'] == 'Debian'
+         else zuul_redhat_packages }}
+    state: present
+  when: zuul_install_system_packages | bool
+
+- name: Check selected Python interpreter version
+  ansible.builtin.command:
+    argv:
+      - "{{ zuul_python_executable }}"
+      - -c
+      - "import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)"
+  register: _zuul_python_version_check
+  changed_when: false
+  failed_when: false
+
+- name: Ensure selected Python interpreter is supported by Zuul
+  ansible.builtin.assert:
+    that:
+      - _zuul_python_version_check.rc == 0
+    fail_msg: >-
+      Zuul {{ zuul_version }} requires Python 3.11 or newer. The configured
+      interpreter {{ zuul_python_executable }} is missing or too old.
+
+- name: Create Zuul group
+  ansible.builtin.group:
+    name: "{{ zuul_group }}"
+    system: true
+    state: present
+
+- name: Create Zuul service account
+  ansible.builtin.user:
+    name: "{{ zuul_user }}"
+    group: "{{ zuul_group }}"
+    home: "{{ zuul_home }}"
+    shell: /usr/sbin/nologin
+    system: true
+    create_home: true
+    state: present
+
+- name: Create Zuul service directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ zuul_user }}"
+    group: "{{ zuul_group }}"
+    mode: "0750"
+  loop:
+    - "{{ zuul_home }}"
+    - "{{ zuul_state_dir }}"
+    - "{{ zuul_log_dir }}"
+
+- name: Create Zuul configuration directory
+  ansible.builtin.file:
+    path: "{{ zuul_config_dir }}"
+    state: directory
+    owner: root
+    group: "{{ zuul_group }}"
+    mode: "0750"
+
+- name: Create Zuul installation directory
+  ansible.builtin.file:
+    path: "{{ zuul_install_root }}"
+    state: directory
+    owner: root
+    group: "{{ zuul_group }}"
+    mode: "0755"
+
+- name: Create Zuul Python virtual environment
+  ansible.builtin.command:
+    argv:
+      - "{{ zuul_python_executable }}"
+      - -m
+      - venv
+      - "{{ zuul_venv }}"
+    creates: "{{ zuul_venv }}/bin/activate"
+
+- name: Install Zuul into its Python virtual environment
+  ansible.builtin.pip:
+    name: "{{ ['zuul==' ~ zuul_version] + zuul_extra_pip_packages }}"
+    virtualenv: "{{ zuul_venv }}"
+    virtualenv_command: "{{ zuul_python_executable }} -m venv"
+    state: present
+
+- name: Install Zuul-supported Ansible versions for executors
+  ansible.builtin.command:
+    argv:
+      - "{{ zuul_venv }}/bin/zuul-manage-ansible"
+      - -r
+      - "{{ zuul_ansible_root }}"
+    creates: "{{ zuul_ansible_root }}"
+  when:
+    - "'executor' in zuul_components"
+    - zuul_manage_ansible | bool
