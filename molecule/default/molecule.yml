@@ -27,6 +27,7 @@ provisioner:
     defaults:
       host_key_checking: false
       interpreter_python: auto_silent
+      remote_tmp: /tmp
   inventory:
     host_vars:
       zuul-${MOLECULE_DISTRO:-debian12}:
