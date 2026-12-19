@@ -17,7 +17,9 @@
 
 - name: Determine unselected Zuul components
   ansible.builtin.set_fact:
-    _zuul_unselected_components: "{{ ['scheduler', 'executor', 'web', 'merger', 'fingergw', 'launcher'] | difference(zuul_components) }}"
+    _zuul_unselected_components: >-
+      {{ ['scheduler', 'executor', 'web', 'merger', 'fingergw', 'launcher']
+         | difference(zuul_components) }}
 
 - name: Check systemd units for unselected Zuul components
   ansible.builtin.stat:
@@ -63,3 +65,4 @@
     state: started
     daemon_reload: true
   loop: "{{ zuul_components }}"
+  when: zuul_manage_services | bool
