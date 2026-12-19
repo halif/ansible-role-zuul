@@ -1,5 +1,7 @@
 ---
 galaxy_info:
+  author: halif
+  namespace: halif
   role_name: zuul
   description: Install and configure Zuul CI components
   min_ansible_version: "2.15"
