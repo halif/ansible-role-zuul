@@ -94,13 +94,29 @@
     - zuul_install_system_packages | bool
     - ansible_facts['os_family'] == 'Debian'
 
-- name: Install Zuul system dependencies
-  ansible.builtin.package:
-    name: >-
-      {{ zuul_debian_packages if ansible_facts['os_family'] == 'Debian'
-         else zuul_redhat_packages }}
+- name: Install Zuul system dependencies on Debian
+  ansible.builtin.apt:
+    name: "{{ zuul_debian_packages }}"
     state: present
-  when: zuul_install_system_packages | bool
+    update_cache: false
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+
+- name: Install Zuul system dependencies on RedHat
+  ansible.builtin.dnf:
+    name: "{{ zuul_redhat_packages }}"
+    state: present
+    enablerepo: >-
+      {{
+        ['crb']
+        if (
+          ansible_facts['distribution'] == 'Rocky'
+          and ansible_facts['distribution_major_version'] | int == 9
+        )
+        else []
+      }}
+  when:
+    - ansible_facts['os_family'] == 'RedHat'
 
 - name: Check selected Python interpreter version
   ansible.builtin.command:
