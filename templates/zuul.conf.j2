@@ -1,0 +1,48 @@
+# Managed by Ansible. Local changes will be overwritten.
+
+[zookeeper]
+hosts = {{ zuul_zookeeper_hosts | join(',') }}
+tls_cert = {{ zuul_zookeeper_tls_cert }}
+tls_key = {{ zuul_zookeeper_tls_key }}
+tls_ca = {{ zuul_zookeeper_tls_ca }}
+
+{% if ('scheduler' in zuul_components) or ('web' in zuul_components) %}
+[database]
+dburi = {{ zuul_database_uri }}
+
+{% endif %}
+{% if ('scheduler' in zuul_components) or ('executor' in zuul_components) or ('web' in zuul_components) %}
+[keystore]
+password = {{ zuul_keystore_password }}
+
+{% endif %}
+{% if ('scheduler' in zuul_components) or ('web' in zuul_components) %}
+[web]
+root = {{ zuul_web_root }}
+{% if 'web' in zuul_components %}
+{% for key, value in zuul_component_options.get('web', {}).items() if value is not none and key != 'root' -%}
+{{ key }} = {% if value is boolean %}{{ value | string | lower }}{% elif value is sequence and value is not string %}{{ value | join(',') }}{% else %}{{ value }}{% endif %}{{ '\n' }}
+{%- endfor %}
+{% endif %}
+{% endif %}
+{% for component in ['scheduler', 'executor', 'merger', 'fingergw', 'launcher'] %}
+{% if component in zuul_components %}
+[{{ component }}]
+{% if component == 'executor' %}
+ansible_root = {{ zuul_ansible_root }}
+manage_ansible = false
+{% endif %}
+{% if component == 'fingergw' %}
+user = {{ zuul_user }}
+{% endif %}
+{% for key, value in zuul_component_options.get(component, {}).items() if value is not none and not (component == 'executor' and key in ['ansible_root', 'manage_ansible']) and not (component == 'fingergw' and key == 'user') -%}
+{{ key }} = {% if value is boolean %}{{ value | string | lower }}{% elif value is sequence and value is not string %}{{ value | join(',') }}{% else %}{{ value }}{% endif %}{{ '\n' }}
+{%- endfor %}
+{% endif %}
+{% endfor %}
+{% for section, options in zuul_extra_config.items() %}
+[{{ section }}]
+{% for key, value in options.items() if value is not none -%}
+{{ key }} = {% if value is boolean %}{{ value | string | lower }}{% elif value is sequence and value is not string %}{{ value | join(',') }}{% else %}{{ value }}{% endif %}{{ '\n' }}
+{%- endfor %}
+{% endfor %}

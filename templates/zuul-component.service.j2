@@ -1,0 +1,22 @@
+[Unit]
+Description=Zuul {{ item }} service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ 'root' if item == 'fingergw' else zuul_user }}
+Group={{ 'root' if item == 'fingergw' else zuul_group }}
+WorkingDirectory={{ zuul_home }}
+ExecStart={{ zuul_venv }}/bin/zuul-{{ item }} -f
+Restart=on-failure
+RestartSec={{ zuul_service_restart_sec }}
+TimeoutStopSec={{ zuul_service_stop_timeout }}
+KillSignal=SIGTERM
+UMask=0027
+LimitNOFILE={{ zuul_service_limit_nofile }}
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,2 @@
+# Managed by Ansible. Keeps Zuul's runtime directory available after reboot.
+d {{ zuul_run_dir }} 0750 {{ zuul_user }} {{ zuul_group }} -
